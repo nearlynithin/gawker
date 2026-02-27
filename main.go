@@ -61,7 +61,7 @@ func main() {
 	// parent process
 	cmd := exec.Command("/proc/self/exe")
 	cmd.Env = append(os.Environ(), "SANDBOX=1")
-	userCode, err := os.ReadFile("hello.cpp")
+	userCode, err := os.ReadFile("test/hello.cpp")
 	if err != nil {
 		log.Fatalf("File not found")
 	}
