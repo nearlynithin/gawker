@@ -1,15 +1,30 @@
 BUILD_DIR=build
-SOURCES=$(wildcard *.go)
-BINARY=gawk
+API_BINARY=${BUILD_DIR}/api
+WORKER_BINARY=${BUILD_DIR}/worker
+SANDBOX_BINARY=${BUILD_DIR}/sandbox
 
-$(BUILD_DIR)/$(BINARY): $(SOURCES)
+$(API_BINARY): 
 	mkdir -p $(BUILD_DIR)
-	go build -o $(BUILD_DIR)/$(BINARY)
+	go build -o $(API_BINARY) ./cmd/api
 
-build: $(BUILD_DIR)/$(BINARY)
+$(WORKER_BINARY): 
+	mkdir -p $(BUILD_DIR)
+	go build -o $(WORKER_BINARY) ./cmd/worker
 
-run: build
-	./$(BUILD_DIR)/$(BINARY)
+$(SANDBOX_BINARY): 
+	mkdir -p $(BUILD_DIR)
+	go build -o $(SANDBOX_BINARY) ./cmd/sandbox
+
+build: $(API_BINARY) $(WORKER_BINARY) $(SANDBOX_BINARY)
+
+run-api: build
+	./$(API_BINARY)
+
+run-worker: build
+	./$(WORKER_BINARY)
+
+run-sandbox: build
+	./$(SANDBOX_BINARY)
 
 clean:
 	rm -rf $(BUILD_DIR)
