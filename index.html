@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeRun</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <div class="logo"><span>G</span>awker</div>
+  <div class="logo-tag">executor</div>
+</header>
+
+<main>
+  <div class="editor-panel">
+    <div class="panel-header">
+      <span class="panel-title">Source</span>
+      <select id="lang-select">
+        <option value="cpp">C++</option>
+        <option value="c">C</option>
+        <option value="python">Python</option>
+        <option value="java">Java</option>
+        <option value="javascript">JavaScript</option>
+        <option value="go">Go</option>
+        <option value="rust">Rust</option>
+      </select>
+    </div>
+    <textarea id="code-editor" spellcheck="false">#include &lt;iostream&gt;
+int main() {
+  int a, b;
+  std::cin >> a >> b;
+  std::cout &lt;&lt; a + b;
+}</textarea>
+    <div class="tests-section">
+      <div class="tests-header">
+        <span class="panel-title">Test Cases</span>
+        <button class="btn-ghost" onclick="addTest()">+ Add Test</button>
+      </div>
+      <div class="tests-list" id="tests-list"></div>
+    </div>
+    <div class="execute-wrap">
+      <button id="exec-btn" onclick="submitJob()">▶ Execute</button>
+    </div>
+  </div>
+
+  <div class="jobs-panel">
+    <div class="panel-header">
+      <span class="panel-title">Job Queue</span>
+      <button class="btn-ghost" onclick="clearJobs()">Clear</button>
+    </div>
+    <div id="jobs-list">
+      <div class="empty-state">
+        <div class="empty-icon">◎</div>
+        <div>No jobs yet</div>
+        <div style="font-size:10px">Submit code to get started</div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

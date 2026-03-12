@@ -16,7 +16,7 @@ import (
 )
 
 func setLimits() {
-	syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: 2, Max: 2})
+	syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: 1, Max: 1})
 	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 10 * 1024 * 1024, Max: 10 * 1024 * 1024})
 	syscall.Setrlimit(syscall.RLIMIT_NOFILE, &syscall.Rlimit{Cur: 64, Max: 64})
 }
@@ -34,88 +34,59 @@ func writeResult(result gawker.JobResult) {
 	os.Exit(0)
 }
 
+func must(err error, msg string) {
+	if err != nil {
+		log.Fatalf("%s: %v", msg, err)
+	}
+}
+
 func runSandbox() {
 	setLimits()
 
-	if err := syscall.Mount("", "/", "", syscall.MS_PRIVATE|syscall.MS_REC, ""); err != nil {
-		log.Fatalf("mount private: %v", err)
-	}
+	must(syscall.Mount("", "/", "", syscall.MS_PRIVATE|syscall.MS_REC, ""), "mount private")
 
 	root, err := os.MkdirTemp("/tmp", "sandbox-")
-	if err != nil {
-		log.Fatalf("mkdirtemp: %v", err)
-	}
-	defer func() {
-	}()
+	must(err, "mkdirtemp")
 
-	if err := syscall.Mount("tmpfs", root, "tmpfs", 0, ""); err != nil {
-		log.Fatalf("mount tmpfs: %v", err)
-	}
+	must(syscall.Mount("tmpfs", root, "tmpfs", 0, ""), "mount tmpfs")
 
-	for _, d := range []string{"usr", "usr/bin", "lib", "lib64", "bin", "proc", "sandbox", "dev"} {
-		if err := os.MkdirAll(root+"/"+d, 0755); err != nil {
-			log.Fatalf("mkdir %s: %v", d, err)
-		}
+	dirs := []string{"usr", "usr/bin", "lib", "lib64", "bin", "proc", "sandbox", "dev"}
+	for _, d := range dirs {
+		must(os.MkdirAll(root+"/"+d, 0755), "mkdir "+d)
 	}
 
-	for _, bind := range []string{"/usr", "/lib", "/lib64", "/bin", "/dev"} {
-		if err := syscall.Mount(bind, root+bind, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
-			log.Fatalf("bind mount %s: %v", bind, err)
-		}
+	for _, d := range []string{"/usr", "/lib", "/lib64", "/bin", "/dev"} {
+		must(syscall.Mount(d, root+d, "", syscall.MS_BIND|syscall.MS_REC, ""), "bind "+d)
 	}
 
-	if err := syscall.Mount("proc", root+"/proc", "proc", 0, ""); err != nil {
-		log.Fatalf("mount proc: %v", err)
-	}
-
-	if err := syscall.Chroot(root); err != nil {
-		log.Fatalf("chroot: %v", err)
-	}
-	if err := syscall.Chdir("/sandbox"); err != nil {
-		log.Fatalf("chdir: %v", err)
-	}
+	must(syscall.Mount("proc", root+"/proc", "proc", 0, ""), "mount proc")
+	must(syscall.Chroot(root), "chroot")
+	must(syscall.Chdir("/sandbox"), "chdir")
 
 	data, err := io.ReadAll(os.Stdin)
-	if err != nil {
-		log.Fatalf("read stdin: %v", err)
-	}
+	must(err, "read stdin")
 
 	var payload gawker.ExecuteTask
-	if err := json.Unmarshal(data, &payload); err != nil {
-		log.Fatalf("unmarshal task: %v", err)
-	}
+	must(json.Unmarshal(data, &payload), "unmarshal")
 
-	// Write source file
-	if err := os.WriteFile("main.cpp", []byte(payload.Code), 0644); err != nil {
+	must(os.WriteFile("main.cpp", []byte(payload.Code), 0644), "write source")
+
+	var cerr bytes.Buffer
+	compile := exec.Command("c++", "main.cpp", "-o", "out")
+	compile.Stderr = &cerr
+
+	if err := compile.Run(); err != nil {
 		writeResult(gawker.JobResult{
 			JobID: payload.JobID,
-			Error: "failed to write source: " + err.Error(),
+			Error: cerr.String(),
 		})
 	}
 
-	var compileStderr bytes.Buffer
-	compileCmd := exec.Command("c++", "main.cpp", "-o", "out")
-	compileCmd.Stderr = &compileStderr
-	if err := compileCmd.Run(); err != nil {
-		msg := compileStderr.String()
-		log.Printf("compilation failed | err: %v | stderr: %q", err, msg)
-		writeResult(gawker.JobResult{
-			JobID: payload.JobID,
-			Error: "compilation error: " + err.Error() + " | " + msg,
-		})
-	}
+	must(os.Chmod("out", 0755), "chmod")
 
-	if err := os.Chmod("out", 0755); err != nil {
-		writeResult(gawker.JobResult{
-			JobID: payload.JobID,
-			Error: "chmod failed: " + err.Error(),
-		})
-	}
-
-	results := runTests(&payload)
 	writeResult(gawker.JobResult{
 		JobID:   payload.JobID,
-		Results: results,
+		Results: runTests(&payload),
 	})
 }
 
@@ -151,7 +122,7 @@ func main() {
 func runTests(p *gawker.ExecuteTask) []gawker.TestResult {
 	results := []gawker.TestResult{}
 	for i, test := range p.Tests {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 		cmd := exec.CommandContext(ctx, "./out")
 		cmd.Stdin = bytes.NewReader([]byte(test.Input))
 		cmd.SysProcAttr = &syscall.SysProcAttr{
@@ -192,14 +163,28 @@ func runWithLimits(cmd *exec.Cmd) error {
 	}
 
 	pid := cmd.Process.Pid
+
 	prlimit := func(resource int, cur, max uint64) {
 		rlim := syscall.Rlimit{Cur: cur, Max: max}
 		syscall.Syscall6(302, uintptr(pid), uintptr(resource), uintptr(unsafe.Pointer(&rlim)), 0, 0, 0)
 	}
 
 	prlimit(syscall.RLIMIT_AS, 256*1024*1024, 256*1024*1024)
-	prlimit(syscall.RLIMIT_CPU, 2, 2)
+	prlimit(syscall.RLIMIT_CPU, 1, 1)
 	prlimit(syscall.RLIMIT_FSIZE, 10*1024*1024, 10*1024*1024)
 
-	return cmd.Wait()
+	done := make(chan error, 1)
+
+	go func() {
+		done <- cmd.Wait()
+	}()
+
+	select {
+	case err := <-done:
+		return err
+
+	case <-time.After(1 * time.Second):
+		syscall.Kill(-pid, syscall.SIGKILL)
+		return context.DeadlineExceeded
+	}
 }
