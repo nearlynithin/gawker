@@ -1,11 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"gawker"
 	"log"
-
-	"github.com/rabbitmq/amqp091-go"
+	"net/http"
 )
 
 func main() {
@@ -39,23 +39,20 @@ func main() {
 			continue
 		}
 
-		err = ch.Publish(
-			"",
-			"results",
-			false,
-			false,
-			amqp091.Publishing{
-				ContentType: "application/json",
-				Body:        data,
-			},
+		resp, err := http.Post(
+			"http://localhost:8080/result",
+			"application/json",
+			bytes.NewBuffer(data),
 		)
 
 		if err != nil {
-			log.Println("ERROR publishing result:", err)
+			log.Println("ERROR sending result:", err)
 			msg.Nack(false, true)
 			continue
 		}
 
 		msg.Ack(false)
+
+		resp.Body.Close()
 	}
 }
