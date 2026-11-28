@@ -58,7 +58,11 @@ func runSandbox() {
 		must(syscall.Mount(d, root+d, "", syscall.MS_BIND|syscall.MS_REC, ""), "bind "+d)
 	}
 
-	must(syscall.Mount("proc", root+"/proc", "proc", 0, ""), "mount proc")
+	// /proc cannot be mounted when the sandbox runs inside another container.
+	// Python and C++ generators do not need it.
+	if err := syscall.Mount("proc", root+"/proc", "proc", 0, ""); err != nil {
+		log.Printf("proc mount skipped: %v", err)
+	}
 	must(syscall.Chroot(root), "chroot")
 	must(syscall.Chdir("/sandbox"), "chdir")
 
